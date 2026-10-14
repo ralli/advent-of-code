@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use anyhow::Context;
 use std::fs;
 use std::path::Path;
 use winnow::ModalResult;
