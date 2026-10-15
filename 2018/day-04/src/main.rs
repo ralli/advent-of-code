@@ -21,26 +21,12 @@ fn part1(input: &str) -> anyhow::Result<i32> {
     let mut events = terminated(parse_events, (multispace0, eof))
         .parse_next(&mut input)
         .map_err(|e| anyhow!("{e}"))?;
-    events.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
-    let mut state = State::Init;
+    events.sort_by_key(|a| a.timestamp);
 
     let mut asleep_time: BTreeMap<i32, i32> = BTreeMap::new();
-    for event in events.iter() {
-        state = match (state, event.event_type) {
-            (_, EventType::StartsShift(guard_id)) => State::Awake(guard_id),
-            (State::Asleep(guard_id, timestamp), EventType::WakesUp) => {
-                *(asleep_time.entry(guard_id).or_default()) +=
-                    event.timestamp.minute - timestamp.minute;
-                State::Awake(guard_id)
-            }
-            (State::Asleep(guard_id, timestamp), EventType::FallsAsleep) => state,
-            (State::Awake(guard_id), EventType::FallsAsleep) => {
-                State::Asleep(guard_id, event.timestamp)
-            }
-            (State::Awake(guard_id), EventType::WakesUp) => state,
-            _ => unreachable!("invalid transition {state:?} {event:?}"),
-        };
-    }
+    process_events(&events, &mut |guard_id, start_t, end_t| {
+        *(asleep_time.entry(guard_id).or_default()) += end_t.minute - start_t.minute;
+    })?;
 
     let max_guard_id = asleep_time
         .iter()
@@ -49,26 +35,13 @@ fn part1(input: &str) -> anyhow::Result<i32> {
         .ok_or_else(|| anyhow!("no guard found"))?;
 
     let mut minutes = vec![0; 60];
-    let mut state = State::Init;
-    for event in events.iter() {
-        state = match (state, event.event_type) {
-            (_, EventType::StartsShift(guard_id)) => State::Awake(guard_id),
-            (State::Asleep(guard_id, timestamp), EventType::WakesUp) => {
-                if guard_id == max_guard_id {
-                    for minute in timestamp.minute..event.timestamp.minute {
-                        minutes[minute as usize] += 1;
-                    }
-                }
-                State::Awake(guard_id)
+    process_events(&events, &mut |guard_id, start_ts, end_ts| {
+        if guard_id == max_guard_id {
+            for minute in start_ts.minute..end_ts.minute {
+                minutes[minute as usize] += 1;
             }
-            (State::Asleep(guard_id, timestamp), EventType::FallsAsleep) => state,
-            (State::Awake(guard_id), EventType::FallsAsleep) => {
-                State::Asleep(guard_id, event.timestamp)
-            }
-            (State::Awake(guard_id), EventType::WakesUp) => state,
-            _ => unreachable!("invalid transition {state:?} {event:?}"),
-        };
-    }
+        }
+    })?;
 
     let max_minute = minutes
         .into_iter()
@@ -85,27 +58,15 @@ fn part2(input: &str) -> anyhow::Result<i32> {
     let mut events = terminated(parse_events, (multispace0, eof))
         .parse_next(&mut input)
         .map_err(|e| anyhow!("{e}"))?;
-    events.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
-    let mut state = State::Init;
+    events.sort_by_key(|a| a.timestamp);
 
     let mut asleep_time: BTreeMap<(i32, i32), i32> = BTreeMap::new();
-    for event in events.iter() {
-        state = match (state, event.event_type) {
-            (_, EventType::StartsShift(guard_id)) => State::Awake(guard_id),
-            (State::Asleep(guard_id, timestamp), EventType::WakesUp) => {
-                for minute in timestamp.minute..event.timestamp.minute {
-                    *(asleep_time.entry((guard_id, minute)).or_default()) += 1;
-                }
-                State::Awake(guard_id)
-            }
-            (State::Asleep(guard_id, timestamp), EventType::FallsAsleep) => state,
-            (State::Awake(guard_id), EventType::FallsAsleep) => {
-                State::Asleep(guard_id, event.timestamp)
-            }
-            (State::Awake(guard_id), EventType::WakesUp) => state,
-            _ => unreachable!("invalid transition {state:?} {event:?}"),
-        };
-    }
+
+    process_events(&events, &mut |guard_id, start_ts, end_ts| {
+        for minute in start_ts.minute..end_ts.minute {
+            *(asleep_time.entry((guard_id, minute)).or_default()) += 1;
+        }
+    })?;
 
     let (max_guard_id, max_minute) = asleep_time
         .iter()
@@ -114,6 +75,31 @@ fn part2(input: &str) -> anyhow::Result<i32> {
         .ok_or_else(|| anyhow!("no result found"))?;
 
     Ok(max_guard_id * max_minute)
+}
+
+fn process_events<F>(events: &[Event], on_awake: &mut F) -> anyhow::Result<()>
+where
+    F: FnMut(i32, &Timestamp, &Timestamp),
+{
+    let mut state = State::Init;
+    for event in events.iter() {
+        state = match (state, event.event_type) {
+            (_, EventType::StartsShift(guard_id)) => {
+                Ok::<State, anyhow::Error>(State::Awake(guard_id))
+            }
+            (State::Asleep(guard_id, timestamp), EventType::WakesUp) => {
+                on_awake(guard_id, &timestamp, &event.timestamp);
+                Ok(State::Awake(guard_id))
+            }
+            (State::Asleep(_guard_id, _timestamp), EventType::FallsAsleep) => Ok(state),
+            (State::Awake(guard_id), EventType::FallsAsleep) => {
+                Ok(State::Asleep(guard_id, event.timestamp))
+            }
+            (State::Awake(_guard_id), EventType::WakesUp) => Ok(state),
+            _ => bail!("invalid transition {state:?} {event:?}"),
+        }?;
+    }
+    Ok(())
 }
 
 #[derive(Debug, Copy, Clone)]
@@ -209,9 +195,7 @@ fn read_file(path: impl AsRef<Path>) -> anyhow::Result<String> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_part1() {
-        let input = r#"[1518-11-01 00:00] Guard #10 begins shift
+    const INPUT: &str = r#"[1518-11-01 00:00] Guard #10 begins shift
 [1518-11-01 00:05] falls asleep
 [1518-11-01 00:25] wakes up
 [1518-11-01 00:30] falls asleep
@@ -228,57 +212,18 @@ mod tests {
 [1518-11-05 00:03] Guard #99 begins shift
 [1518-11-05 00:45] falls asleep
 [1518-11-05 00:55] wakes up"#;
-        let result = part1(input).unwrap();
-        println!("{result}");
+
+    #[test]
+    fn test_part1() -> anyhow::Result<()> {
+        let result = part1(INPUT)?;
+        assert_eq!(result, 240);
+        Ok(())
     }
 
     #[test]
-    fn test_part2() {
-        let input = r#"[1518-11-01 00:00] Guard #10 begins shift
-[1518-11-01 00:05] falls asleep
-[1518-11-01 00:25] wakes up
-[1518-11-01 00:30] falls asleep
-[1518-11-01 00:55] wakes up
-[1518-11-01 23:58] Guard #99 begins shift
-[1518-11-02 00:40] falls asleep
-[1518-11-02 00:50] wakes up
-[1518-11-03 00:05] Guard #10 begins shift
-[1518-11-03 00:24] falls asleep
-[1518-11-03 00:29] wakes up
-[1518-11-04 00:02] Guard #99 begins shift
-[1518-11-04 00:36] falls asleep
-[1518-11-04 00:46] wakes up
-[1518-11-05 00:03] Guard #99 begins shift
-[1518-11-05 00:45] falls asleep
-[1518-11-05 00:55] wakes up"#;
-        let result = part2(input).unwrap();
-        println!("{result}");
-    }
-
-    #[test]
-    fn test_parse_starts_shift() {
-        let mut input = "Guard #3167 begins shift";
-        let event_type = parse_event_type.parse_next(&mut input).unwrap();
-        println!("{event_type:?}");
-        let mut input = "falls asleep";
-        let event_type = parse_event_type.parse_next(&mut input).unwrap();
-        println!("{event_type:?}");
-        let mut input = "wakes up";
-        let event_type = parse_event_type.parse_next(&mut input).unwrap();
-        println!("{event_type:?}");
-    }
-
-    #[test]
-    fn test_parse_timestamp() {
-        let mut input = "[1518-07-10 23:54]";
-        let event_type = parse_timestamp.parse_next(&mut input);
-        dbg!(input, &event_type);
-    }
-
-    #[test]
-    fn test_parse_event() {
-        let mut input = "[1518-07-10 23:54] Guard #3167 begins shift";
-        let event_type = parse_event.parse_next(&mut input);
-        dbg!(input, &event_type);
+    fn test_part2() -> anyhow::Result<()> {
+        let result = part2(INPUT)?;
+        assert_eq!(result, 4455);
+        Ok(())
     }
 }
