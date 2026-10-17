@@ -1,5 +1,4 @@
 use anyhow::anyhow;
-use std::cmp::min;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
@@ -25,25 +24,11 @@ fn part1(input: &str) -> anyhow::Result<String> {
     let edges = terminated(parse_edges, (multispace0, eof))
         .parse_next(&mut input)
         .map_err(|e| anyhow!("{e}"))?;
-    let mut adj: BTreeMap<char, Vec<char>> =
-        edges.iter().fold(BTreeMap::new(), |mut m, &(a, b)| {
-            let e = m.entry(a).or_default();
-            e.push(b);
-            m
-        });
-    let mut pred: BTreeMap<char, usize> = edges.iter().fold(BTreeMap::new(), |mut m, &(a, b)| {
-        m.entry(a).or_default();
-        *(m.entry(b).or_default()) += 1;
-        m
-    });
+    let mut adj: BTreeMap<char, Vec<char>> = build_adj(&edges);
+    let mut pred: BTreeMap<char, usize> = build_pred(&edges);
     let mut q: BTreeSet<char> = BTreeSet::new();
-    let next: Vec<char> = pred
-        .iter()
-        .filter(|&(e, n)| *n == 0)
-        .map(|(e, _)| *e)
-        .collect();
-    for e in next.iter() {
-        q.insert(*e);
+    for e in pred.iter().filter(|&(_, n)| *n == 0).map(|(e, _)| *e) {
+        q.insert(e);
     }
     while !q.is_empty() {
         let current = q.first().copied().unwrap();
@@ -68,25 +53,11 @@ fn part2(input: &str) -> anyhow::Result<i32> {
     let edges = terminated(parse_edges, (multispace0, eof))
         .parse_next(&mut input)
         .map_err(|e| anyhow!("{e}"))?;
-    let mut adj: BTreeMap<char, Vec<char>> =
-        edges.iter().fold(BTreeMap::new(), |mut m, &(a, b)| {
-            let e = m.entry(a).or_default();
-            e.push(b);
-            m
-        });
-    let mut pred: BTreeMap<char, usize> = edges.iter().fold(BTreeMap::new(), |mut m, &(a, b)| {
-        m.entry(a).or_default();
-        *(m.entry(b).or_default()) += 1;
-        m
-    });
+    let mut adj: BTreeMap<char, Vec<char>> = build_adj(&edges);
+    let mut pred: BTreeMap<char, usize> = build_pred(&edges);
     let mut q: BTreeMap<char, i32> = BTreeMap::new();
-    let next: Vec<char> = pred
-        .iter()
-        .filter(|&(e, n)| *n == 0)
-        .map(|(e, _)| *e)
-        .collect();
-    for e in next.iter() {
-        q.insert(*e, minutes_from_char(*e));
+    for e in pred.iter().filter(|&(_, n)| *n == 0).map(|(e, _)| *e) {
+        q.insert(e, minutes_from_char(e));
     }
     let mut minute = 0;
     while !q.is_empty() {
@@ -94,12 +65,14 @@ fn part2(input: &str) -> anyhow::Result<i32> {
         for n in q.values_mut() {
             *n -= min_minutes;
         }
+
+        minute += min_minutes;
+
         let finished: Vec<char> = q
             .iter()
-            .filter(|&(c, n)| *n == 0)
+            .filter(|&(_, n)| *n == 0)
             .map(|(c, _)| *c)
             .collect();
-        minute += min_minutes;
 
         for &current in finished.iter() {
             q.remove(&current);
@@ -121,6 +94,23 @@ fn part2(input: &str) -> anyhow::Result<i32> {
 fn minutes_from_char(c: char) -> i32 {
     (c as u8 - b'A' + 60 + 1) as i32
 }
+
+fn build_adj(edges: &[(char, char)]) -> BTreeMap<char, Vec<char>> {
+    edges.iter().fold(BTreeMap::new(), |mut m, &(a, b)| {
+        let e = m.entry(a).or_default();
+        e.push(b);
+        m
+    })
+}
+
+fn build_pred(edges: &[(char, char)]) -> BTreeMap<char, usize> {
+    edges.iter().fold(BTreeMap::new(), |mut m, &(a, b)| {
+        m.entry(a).or_default();
+        *(m.entry(b).or_default()) += 1;
+        m
+    })
+}
+
 fn parse_edges(input: &mut &str) -> ModalResult<Vec<(char, char)>> {
     separated(1.., parse_edge, line_ending).parse_next(input)
 }
