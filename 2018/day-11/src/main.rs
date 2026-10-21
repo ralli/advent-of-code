@@ -28,31 +28,33 @@ fn power_level(x: i32, y: i32, grid_serial_number: i32) -> i32 {
 }
 
 fn part1(grid_serial: i32) -> anyhow::Result<(usize, usize)> {
-    let mut powers = [[0; 301]; 301];
+    let mut sum = [[0; 301]; 301];
+
+    // see: https://en.wikipedia.org/wiki/Summed-area_table
     for y in 1..=300usize {
         for x in 1..=300usize {
-            powers[y][x] = power_level(x as i32, y as i32, grid_serial);
+            let p = power_level(x as i32, y as i32, grid_serial);
+            sum[y][x] = p + sum[y - 1][x] + sum[y][x - 1] - sum[y - 1][x - 1];
         }
     }
-    let mut max_sum = i32::MIN;
+
     let mut mx = 0;
     let mut my = 0;
-    for y in 1..=300 - 3 {
-        for x in 1..=300 - 3 {
-            let mut sum = 0;
-            for ya in 0..3 {
-                for xa in 0..3 {
-                    sum += powers[y + ya][x + xa];
-                }
-            }
-            if sum > max_sum {
-                max_sum = sum;
+    let mut max_power = i32::MIN;
+    let size = 3;
+    
+    for y in size..300usize {
+        for x in size..300usize {
+            let power = sum[y][x] - sum[y - size][x] - sum[y][x - size] + sum[y - size][x - size];
+            if power > max_power {
+                max_power = power;
                 mx = x;
                 my = y;
             }
         }
     }
-    Ok((mx, my))
+
+    Ok((mx - size + 1, my - size + 1))
 }
 
 fn part2(grid_serial: i32) -> anyhow::Result<(usize, usize, usize)> {
