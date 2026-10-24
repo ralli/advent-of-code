@@ -26,7 +26,7 @@ fn part1(input: &str) -> anyhow::Result<i64> {
     let mut cur: BTreeSet<i64> = create_cur(&data);
     let recipe: BTreeSet<String> = create_recipe(data);
     viz(&cur);
-    for i in 0..20 {
+    for _ in 0..20 {
         cur = nextg(&cur, &recipe);
         viz(&cur);
     }
@@ -48,7 +48,7 @@ fn part2(input: &str) -> anyhow::Result<i64> {
     // the number of plants grows by a
     // constant in each round after a number of rounds
     //
-    for i in 0..n {
+    for _ in 0..n {
         cur = nextg(&cur, &recipe);
         let s: i64 = cur.iter().sum();
         delta = s - ls;
@@ -98,7 +98,7 @@ fn create_cur(data: &Data) -> BTreeSet<i64> {
     data.initial_state
         .chars()
         .enumerate()
-        .filter(|(i, c)| *c == '#')
+        .filter(|(_, c)| *c == '#')
         .map(|(i, _)| i as i64)
         .collect()
 }

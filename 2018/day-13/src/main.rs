@@ -96,9 +96,9 @@ fn turn_cars(grid: &mut Grid) {
 
 fn turn_on_intersection(car: &mut Car) {
     car.direction = match car.num_turns % 3 {
-        0 => car.direction.to_left(),
+        0 => car.direction.left(),
         1 => car.direction,
-        2 => car.direction.to_right(),
+        2 => car.direction.right(),
         _ => unreachable!(),
     };
     car.num_turns += 1;
@@ -106,15 +106,15 @@ fn turn_on_intersection(car: &mut Car) {
 
 fn turn_on_slash(car: &mut Car) {
     car.direction = match car.direction {
-        Direction::North | Direction::South => car.direction.to_right(),
-        Direction::East | Direction::West => car.direction.to_left(),
+        Direction::North | Direction::South => car.direction.right(),
+        Direction::East | Direction::West => car.direction.left(),
     };
 }
 
 fn turn_on_backslash(car: &mut Car) {
     car.direction = match car.direction {
-        Direction::North | Direction::South => car.direction.to_left(),
-        Direction::East | Direction::West => car.direction.to_right(),
+        Direction::North | Direction::South => car.direction.left(),
+        Direction::East | Direction::West => car.direction.right(),
     };
 }
 
@@ -325,7 +325,7 @@ impl fmt::Display for Direction {
 }
 
 impl Direction {
-    pub fn to_left(&self) -> Self {
+    pub fn left(&self) -> Self {
         match self {
             Self::North => Self::West,
             Self::West => Self::South,
@@ -334,7 +334,7 @@ impl Direction {
         }
     }
 
-    pub fn to_right(&self) -> Self {
+    pub fn right(&self) -> Self {
         match self {
             Self::North => Self::East,
             Self::East => Self::South,
