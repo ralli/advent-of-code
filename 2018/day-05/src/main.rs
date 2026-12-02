@@ -64,7 +64,6 @@ mod tests {
         Ok(())
     }
 
-
     #[test]
     fn test_part2() -> anyhow::Result<()> {
         let input = "dabAcCaCBAcCcaDA";

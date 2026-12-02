@@ -14,7 +14,7 @@ fn main() -> anyhow::Result<()> {
 
 fn part1(input: &str) -> anyhow::Result<Pos> {
     let mut grid = parse_input(input)?;
-  //  println!("{grid}");
+    //  println!("{grid}");
 
     for _ in 0..1_000_000 {
         let cars = grid.cars.clone();
@@ -34,7 +34,7 @@ fn part1(input: &str) -> anyhow::Result<Pos> {
             );
         }
         turn_cars(&mut grid);
-       // println!("{}", &grid);
+        // println!("{}", &grid);
     }
     anyhow::bail!("No solution found")
 }

@@ -42,7 +42,7 @@ fn part1(grid_serial: i32) -> anyhow::Result<(usize, usize)> {
     let mut my = 0;
     let mut max_power = i32::MIN;
     let size = 3;
-    
+
     for y in size..300usize {
         for x in size..300usize {
             let power = sum[y][x] - sum[y - size][x] - sum[y][x - size] + sum[y - size][x - size];

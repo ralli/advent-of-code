@@ -35,7 +35,7 @@ fn part2(input: &str) -> anyhow::Result<String> {
     let lines: Vec<&str> = input.lines().collect();
 
     for (i, first_line) in lines.iter().enumerate() {
-        for  second_line in lines.iter().skip(i + 1) {
+        for second_line in lines.iter().skip(i + 1) {
             let diff_count = first_line
                 .chars()
                 .zip(second_line.chars())
