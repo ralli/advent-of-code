@@ -17,7 +17,10 @@ fn part1(input: &str) -> anyhow::Result<usize> {
     let barcodes = parse_input
         .parse_next(&mut input)
         .map_err(|e| anyhow::anyhow!("{e}"))?;
-    Ok(barcodes.iter().map(|barcode| min_price(barcode.as_str())).sum())
+    Ok(barcodes
+        .iter()
+        .map(|barcode| min_price(barcode.as_str()))
+        .sum())
 }
 
 fn part2(input: &str) -> anyhow::Result<usize> {
@@ -30,43 +33,25 @@ fn part2(input: &str) -> anyhow::Result<usize> {
     Ok(min_price(&barcode))
 }
 
-// // First approach: increase step size
-// // find the shortest step size i, such that all chars step by i are the same or '?'
-// fn min_price(s: &str) -> usize {
-//     for i in 1..=s.len() {
-//         let found: bool = (0..i)
-//             .map(|n| BTreeSet::from_iter(s[n..].chars().step_by(i).filter(|c| *c != '?')))
-//             .all(|s| s.len() <= 1);
-//         if found {
-//             return i;
-//         }
-//     }
-//     s.len()
-// }
-
-// second approach: generate a list of subgroups of increasing step size
+// generate a list of subgroups of increasing step size
 // find the shortest step size i such that all subgroups are considered equal
 // edge case: the last subgroup may be shorter than the others. `zip` handles this case.
 fn min_price(label: &str) -> usize {
-    let mut group_len = 0;
-    'outer: while group_len < label.len() {
-        group_len += 1;
-        let subgroups = (0..label.len())
+    for group_len in 1..=label.len() {
+        let subgroups: Vec<&str> = (0..label.len())
             .step_by(group_len)
             .map(|v| &label[v..(v + group_len).min(label.len())])
-            .collect::<Vec<_>>();
-        for (i, left_group) in subgroups.iter().enumerate() {
-            for right_group in subgroups[i + 1..].iter() {
-                for (c1, c2) in left_group.chars().zip(right_group.chars()) {
-                    if !(c1 == c2) && !(c1 == '?' || c2 == '?') {
-                        continue 'outer;
-                    }
-                }
-            }
+            .collect();
+        let found = subgroups
+            .iter()
+            .enumerate()
+            .all(|(i, &left_group)| subgroups.iter().skip(i + 1).all(|&right_group|
+                left_group.chars().zip(right_group.chars()).all(|(c1, c2)| c1 == c2 || c1 == '?' || c2 == '?')
+            ));
+        if found {
+            return group_len;
         }
-        return group_len;
     }
-
     label.len()
 }
 
