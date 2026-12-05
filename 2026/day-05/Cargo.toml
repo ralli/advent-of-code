@@ -1,0 +1,9 @@
+[package]
+name = "day-05"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+itertools = "0.15.0"
+winnow = "1.0.5"
