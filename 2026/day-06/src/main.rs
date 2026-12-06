@@ -74,7 +74,7 @@ fn build_grid(
 
     for col in 1.. {
         let previous = grid.get(0, col - 1);
-        let next_nodes = adj.get(&previous).expect("next_nodes: {previous}");
+        let next_nodes = adj.get(&previous).ok_or_else(|| anyhow!("invalid previous node {previous} at 0,{col}"))?;
         let next = next_nodes
             .iter()
             .find(|node| {
@@ -86,7 +86,7 @@ fn build_grid(
                     .unwrap_or(false)
             })
             .copied()
-            .expect("next");
+            .ok_or_else(|| anyhow!("no next node at 0,{col}"))?;
         grid.set(0, col, next);
         visited.insert(next);
         if corners.contains(&next) {
@@ -98,12 +98,12 @@ fn build_grid(
     for row in 1.. {
         for col in 0..width {
             let above = grid.get(row - 1, col);
-            let next_nodes = adj.get(&above).expect("above");
+            let next_nodes = adj.get(&above).ok_or_else(|| anyhow!("invalid node{above} at {row},{col}"))?;
             let next = next_nodes
                 .iter()
                 .find(|node| !visited.contains(node))
                 .copied()
-                .expect("next 2");
+                .ok_or_else(|| anyhow!("no next node found at {row},{col}"))?;
             grid.set(row, col, next);
             visited.insert(next);
         }
