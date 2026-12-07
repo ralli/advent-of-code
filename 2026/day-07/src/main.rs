@@ -61,15 +61,68 @@ fn part1(input: &str) -> anyhow::Result<Point> {
 fn part2(input: &str) -> anyhow::Result<Point> {
     let mut input = input;
     let infos = parse_input(&mut input).map_err(|e| anyhow::anyhow!(e))?;
-    let mut equations: Vec<Equation> = infos
-        .into_iter()
+    find_value_for(&infos, "X")
+}
+
+fn find_value_for(infos: &[Info], name: &str) -> anyhow::Result<(i32, i32)> {
+    let mut equations: Vec<Equation> = build_equations(infos);
+
+    // yields the same result as without sorting. but has the effect that the
+    // values already defined are back substituted first
+    equations.sort_by_key(|e| e.coeffs.len());
+
+    let mut rows: BTreeMap<String, usize> = BTreeMap::new();
+    for i in 0..equations.len() {
+        let Some((name_i, value_i)) = equations[i]
+            .coeffs
+            .iter()
+            .find(|(_, v)| v.abs() > 1e-9)
+            .map(|(p, c)| (p.to_string(), *c))
+        else {
+            continue;
+        };
+        rows.insert(name_i.to_string(), i);
+        for v in equations[i].coeffs.values_mut() {
+            *v /= value_i;
+        }
+        equations[i].x /= value_i;
+        equations[i].y /= value_i;
+        let x_i = equations[i].x;
+        let y_i = equations[i].y;
+        let r_i = equations[i].clone();
+        for (j, r_j) in equations.iter_mut().enumerate() {
+            if i == j {
+                continue;
+            }
+            let Some(f) = r_j.coeffs.get(&name_i).copied() else {
+                continue;
+            };
+            for (name_j, value_j) in r_i.coeffs.iter().map(|(n, v)| (n.to_string(), *v)) {
+                *r_j.coeffs.entry(name_j).or_default() -= f * value_j;
+            }
+            r_j.x -= f * x_i;
+            r_j.y -= f * y_i;
+        }
+    }
+
+    let name = name.to_string();
+    let Some(idx) = rows.get(&name).copied() else {
+        return Err(anyhow::anyhow!("no solution for {name} found"));
+    };
+
+    Ok((equations[idx].x as i32, equations[idx].y as i32))
+}
+
+fn build_equations(infos: &[Info]) -> Vec<Equation> {
+    infos
+        .iter()
         .map(|info| match info {
             Info::At {
                 name,
                 pos: (px, py),
             } => Equation {
-                x: px as f64,
-                y: py as f64,
+                x: *px as f64,
+                y: *py as f64,
                 coeffs: BTreeMap::from([(name.to_string(), 1.0)]),
             },
             Info::From {
@@ -77,8 +130,8 @@ fn part2(input: &str) -> anyhow::Result<Point> {
                 start,
                 pos: (px, py),
             } => Equation {
-                x: px as f64,
-                y: py as f64,
+                x: *px as f64,
+                y: *py as f64,
                 coeffs: BTreeMap::from([(name.to_string(), 1.0), (start.to_string(), -1.0)]),
             },
             Info::Between { name, from, to } => Equation {
@@ -90,50 +143,8 @@ fn part2(input: &str) -> anyhow::Result<Point> {
                     (to.to_string(), -1.0),
                 ]),
             },
-            _ => unreachable!(),
         })
-        .collect();
-
-    equations.sort_by_key(|e| e.coeffs.len());
-
-    let mut rows: BTreeMap<String, usize> = BTreeMap::new();
-    for i in 0..equations.len() {
-        let Some((p, c)) = equations[i]
-            .coeffs
-            .iter()
-            .find(|(_, v)| v.abs() > 1e-9)
-            .map(|(p, c)| (p.to_string(), *c))
-        else {
-            continue;
-        };
-        rows.insert(p.to_string(), i);
-        for v in equations[i].coeffs.values_mut() {
-            *v /= c;
-        }
-        equations[i].x /= c;
-        equations[i].y /= c;
-        let x = equations[i].x;
-        let y = equations[i].y;
-        let r = equations[i].clone();
-        for (j, o) in equations.iter_mut().enumerate() {
-            if i == j {
-                continue;
-            }
-            let Some(f) = o.coeffs.get(&p).copied() else {
-                continue;
-            };
-            for (k, v) in r.coeffs.iter() {
-                *o.coeffs.entry(k.to_string()).or_default() -= f * *v;
-            }
-            o.x -= f * x;
-            o.y -= f * y;
-        }
-    }
-    let Some(idx) = rows.get("X").copied() else {
-        return Err(anyhow::anyhow!("X not found"));
-    };
-
-    Ok((equations[idx].x as i32, equations[idx].y as i32))
+        .collect()
 }
 
 #[derive(Debug, Clone)]
@@ -145,11 +156,11 @@ struct Equation {
 
 fn find_position(context: &BTreeMap<String, Info>, info: &Info) -> anyhow::Result<Point> {
     match info {
-        Info::At { name, pos } => Ok(*pos),
+        Info::At { pos, .. } => Ok(*pos),
         Info::From {
-            name,
             start,
             pos: (dx, dy),
+            ..
         } => {
             let from = context
                 .get(start)
@@ -159,7 +170,7 @@ fn find_position(context: &BTreeMap<String, Info>, info: &Info) -> anyhow::Resul
             };
             Ok((px + *dx, py + *dy))
         }
-        Info::Between { name, from, to } => {
+        Info::Between { from, to, .. } => {
             let (from_x, from_y) = find_position(
                 context,
                 context
@@ -246,15 +257,15 @@ D is between E and B"#;
     #[test]
     fn test_part1() {
         let result = part1(INPUT).unwrap();
-        println!("{:?}", result);
         assert_eq!(result, (10185, 13797));
     }
 
     #[test]
     fn test_part2() {
-        let result = part2(INPUT).unwrap();
-        println!("{:?}", result);
-        // assert_eq!(result, (10185, 13797));
+        let mut input = INPUT;
+        let infos = parse_input(&mut input).unwrap();
+        let result = find_value_for(&infos, "SHOVEL").unwrap();
+        assert_eq!(result, (10185, 13797));
     }
 
     #[test]
