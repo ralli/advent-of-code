@@ -71,6 +71,8 @@ fn find_value_for(infos: &[Info], name: &str) -> anyhow::Result<(i32, i32)> {
     // values already defined are back substituted first
     equations.sort_by_key(|e| e.coeffs.len());
 
+    // just the back substitution part of the gaussian algorithm
+    // this works (at least in my case), since all equations have 1,2 or three coefficients
     let mut rows: BTreeMap<String, usize> = BTreeMap::new();
     for i in 0..equations.len() {
         let Some((name_i, value_i)) = equations[i]
@@ -125,6 +127,7 @@ fn build_equations(infos: &[Info]) -> Vec<Equation> {
                 y: *py as f64,
                 coeffs: BTreeMap::from([(name.to_string(), 1.0)]),
             },
+            // B is +17,-161 from A => B - A = (17, -161)
             Info::From {
                 name,
                 start,
@@ -134,6 +137,7 @@ fn build_equations(infos: &[Info]) -> Vec<Equation> {
                 y: *py as f64,
                 coeffs: BTreeMap::from([(name.to_string(), 1.0), (start.to_string(), -1.0)]),
             },
+            // C is between A and B => C - A = B - C => => C = (A + B) / 2 => 2C - A - B = (0,0)
             Info::Between { name, from, to } => Equation {
                 x: 0.0,
                 y: 0.0,
