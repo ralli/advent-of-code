@@ -1,5 +1,6 @@
 use anyhow::{Context, anyhow};
-use std::collections::{BTreeSet, VecDeque};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 use winnow::ascii::{line_ending, multispace0};
 use winnow::combinator::{eof, repeat, separated, terminated};
 use winnow::token::one_of;
@@ -74,32 +75,76 @@ fn count_moves(grid: &Grid, pos: &Position) -> Option<usize> {
     None
 }
 
-fn count_moves2(grid: &Grid) -> Option<usize> {
-    let mut q = VecDeque::from([(grid.robots.clone(), 0)]);
-    let mut visited = BTreeSet::from([grid.robots.clone()]);
-
-    while let Some((robots, steps)) = q.pop_front() {
-        if robots.iter().all(|(row, col)| grid.cells[*row][*col] == 'S') {
-            return Some(steps);
+fn compute_distances(grid: &Grid) -> Vec<Vec<usize>> {
+    let mut distances = Vec::from_fn(grid.height, |_| vec![usize::MAX; grid.width]);
+    let mut q = VecDeque::from_iter(grid.shelters.iter().copied().map(|pos| (pos, 0)));
+    while let Some(((row, col), steps)) = q.pop_front() {
+        if distances[row][col] != usize::MAX {
+            continue;
         }
+        distances[row][col] = steps;
         for instruction in [
             Instruction::Up,
             Instruction::Down,
             Instruction::Left,
             Instruction::Right,
         ] {
-            let next: Vec<Position> = robots.iter().map(|pos| {
-                let (next_row, next_col) = instruction.execute(pos);
-                if grid.cells[next_row][next_col] == '#' {
-                    return *pos;
-                }
-                (next_row, next_col)
-            }).collect();
-            if visited.contains(&next) {
+            let (next_row, next_col) = instruction.execute(&(row, col));
+            if grid.cells[next_row][next_col] == '#' {
                 continue;
             }
-            visited.insert(next.clone());
-            q.push_back((next, steps + 1));
+            q.push_back(((next_row, next_col), steps + 1));
+        }
+    }
+
+    distances
+}
+
+fn count_moves2(grid: &Grid) -> Option<usize> {
+    let mut visited = BTreeMap::from([(grid.robots.clone(), 0)]);
+    let distances = compute_distances(grid);
+    let dist = grid
+        .robots
+        .iter()
+        .map(|(row, col)| distances[*row][*col])
+        .max()
+        .unwrap_or_default();
+    let mut q = BinaryHeap::from([(Reverse(dist), grid.robots.clone())]);
+
+    while let Some((_, robots)) = q.pop() {
+        let distance = visited.get(&robots).copied().unwrap();
+        if robots
+            .iter()
+            .all(|(row, col)| grid.cells[*row][*col] == 'S')
+        {
+            return Some(distance);
+        }
+
+        for instruction in [
+            Instruction::Up,
+            Instruction::Down,
+            Instruction::Left,
+            Instruction::Right,
+        ] {
+            let next: Vec<Position> = robots
+                .iter()
+                .map(|pos| {
+                    let (next_row, next_col) = instruction.execute(pos);
+                    if grid.cells[next_row][next_col] == '#' {
+                        return *pos;
+                    }
+                    (next_row, next_col)
+                })
+                .collect();
+            if distance + 1 < visited.get(&next).copied().unwrap_or(usize::MAX) {
+                visited.insert(next.clone(), distance + 1);
+                let max_dist = next
+                    .iter()
+                    .map(|(row, col)| distances[*row][*col])
+                    .max()
+                    .unwrap_or_default();
+                q.push((Reverse(distance + max_dist + 1), next));
+            }
         }
     }
 
@@ -113,6 +158,7 @@ struct Grid {
     width: usize,
     height: usize,
     robots: Vec<Position>,
+    shelters: Vec<Position>,
     cells: Vec<Vec<char>>,
 }
 
@@ -143,10 +189,14 @@ fn parse_grid(input: &mut &str) -> ModalResult<Grid> {
     let width = cells.first().map(|r| r.len()).unwrap_or_default();
     let height = cells.len();
     let mut robots = Vec::new();
+    let mut shelters = Vec::new();
     for (row, line) in cells.iter().enumerate() {
         for (col, cell) in line.iter().enumerate() {
             if *cell == '@' {
                 robots.push((row, col));
+            }
+            if *cell == 'S' {
+                shelters.push((row, col));
             }
         }
     }
@@ -154,6 +204,7 @@ fn parse_grid(input: &mut &str) -> ModalResult<Grid> {
         width,
         height,
         robots,
+        shelters,
         cells,
     })
 }
@@ -206,7 +257,9 @@ mod tests {
     #[test]
     fn test_count_moves2() {
         let mut input = INPUT;
-        let grids = terminated(parse_grids, (multispace0, eof)).parse_next(&mut input).unwrap();
+        let grids = terminated(parse_grids, (multispace0, eof))
+            .parse_next(&mut input)
+            .unwrap();
         let first = count_moves2(&grids[0]);
         assert_eq!(first, Some(21));
         let second = count_moves2(&grids[1]);
