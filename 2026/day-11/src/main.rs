@@ -12,6 +12,8 @@ fn main() -> anyhow::Result<()> {
     let input = std::fs::read_to_string(filename).context(filename)?;
     let result = part1(&input)?;
     println!("{result}");
+    let result = part2(&input)?;
+    println!("{result}");
     Ok(())
 }
 
@@ -23,24 +25,69 @@ fn part1(input: &str) -> anyhow::Result<i64> {
     // println!("{inst:#?}");
     let mut acc = 2026;
     for inst in instructions.iter() {
-        if !inst.cond.matches(acc) {
+        if let Some(cond) = inst.cond
+            && !cond.matches(acc)
+        {
             continue;
         }
-
         acc = inst.op.evaluate(acc);
     }
     Ok(acc)
 }
 
+fn part2(input: &str) -> anyhow::Result<i64> {
+    let mut input = input;
+    let instructions = terminated(parse_instructions, (multispace0, eof))
+        .parse_next(&mut input)
+        .map_err(|e| anyhow!("{e}"))?;
+    let mut ranges: Vec<(i64, i64)> = vec![(2026, 2027)];
+
+    for inst in instructions.iter().rev() {
+        ranges = evaluate_ranges(&ranges, inst);
+        ranges.sort_unstable();
+        // start2 is the element with the higher index, which will eventually be removed
+        ranges.dedup_by(|(start2, end2), (start1, end1)| {
+            if start2 <= end1 {
+                *end1 = *end1.max(end2);
+                true
+            } else {
+                false
+            }
+        });
+    }
+
+    Ok(ranges.into_iter().map(|(start, end)| end - start).sum())
+}
+
+fn evaluate_ranges(ranges: &[(i64, i64)], inst: &Instruction) -> Vec<(i64, i64)> {
+    match inst.cond {
+        None => ranges.iter().map(|range| inst.op.revert(range)).collect(),
+        Some(cond) => {
+            let mut results = Vec::new();
+            for range in ranges.iter() {
+                let (rev_start, rev_end) = cond.reverse_range_from(range);
+                if rev_start < rev_end {
+                    results.push((rev_start, rev_end));
+                }
+                let reverted = inst.op.revert(&range);
+                let (start, end) = cond.range_from(&reverted);
+                if start < end {
+                    results.push((start, end));
+                }
+            }
+            results
+        }
+    }
+}
+
 #[derive(Debug, Copy, Clone)]
 struct Instruction {
     op: Op,
-    cond: Cond,
+    cond: Option<Cond>,
 }
 
 #[derive(Debug, Copy, Clone)]
 enum Cond {
-    True,
     Lt(i64),
     Gt(i64),
 }
@@ -48,9 +95,24 @@ enum Cond {
 impl Cond {
     fn matches(&self, acc: i64) -> bool {
         match self {
-            Cond::True => true,
             Cond::Lt(n) => acc < *n,
             Cond::Gt(n) => acc > *n,
+        }
+    }
+
+    fn range_from(&self, range: &(i64, i64)) -> (i64, i64) {
+        let (start, end) = *range;
+        match self {
+            Self::Lt(x) => (start, end.min(*x)),
+            Self::Gt(x) => (start.max(x + 1), end),
+        }
+    }
+
+    fn reverse_range_from(&self, range: &(i64, i64)) -> (i64, i64) {
+        let (start, end) = *range;
+        match self {
+            Self::Lt(x) => (start.max(*x), end),
+            Self::Gt(x) => (start, end.min(x + 1)),
         }
     }
 }
@@ -68,6 +130,19 @@ impl Op {
             Op::MinusAcc(n) => *n - acc,
         }
     }
+
+    fn revert(&self, range: &(i64, i64)) -> (i64, i64) {
+        let (start, end) = *range;
+        match self {
+            // acc' = acc + x => acc = acc' - x
+            Self::AccPlus(x) => (start - *x, end - x),
+            // acc' = x - acc => acc = x - acc'.
+            // `x-end+1` and `x-start+1` are a bit tricky.
+            // the interval is reversed and half open (it includes the start and excludes the end)
+            // `x = 10`, `[2, 5)` contains `2, 3, 4`; reversing gives `8, 7, 6`, or `[6, 9)`.
+            Self::MinusAcc(x) => (*x - end + 1, *x - start + 1),
+        }
+    }
 }
 
 fn parse_instructions(input: &mut &str) -> ModalResult<Vec<Instruction>> {
@@ -76,10 +151,7 @@ fn parse_instructions(input: &mut &str) -> ModalResult<Vec<Instruction>> {
 
 fn parse_instruction(input: &mut &str) -> ModalResult<Instruction> {
     preceded("acc = ", (parse_op, opt(preceded(multispace1, parse_cond))))
-        .map(|(op, cond)| Instruction {
-            op,
-            cond: cond.unwrap_or(Cond::True),
-        })
+        .map(|(op, cond)| Instruction { op, cond })
         .parse_next(input)
 }
 
