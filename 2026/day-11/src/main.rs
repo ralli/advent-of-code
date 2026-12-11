@@ -23,11 +23,10 @@ fn part1(input: &str) -> anyhow::Result<i64> {
     // println!("{inst:#?}");
     let mut acc = 2026;
     for inst in instructions.iter() {
-        if let Some(cond) = inst.cond {
-            if !cond.matches(acc) {
-                continue;
-            }
+        if !inst.cond.matches(acc) {
+            continue;
         }
+
         acc = inst.op.evaluate(acc);
     }
     Ok(acc)
@@ -36,11 +35,12 @@ fn part1(input: &str) -> anyhow::Result<i64> {
 #[derive(Debug, Copy, Clone)]
 struct Instruction {
     op: Op,
-    cond: Option<Cond>,
+    cond: Cond,
 }
 
 #[derive(Debug, Copy, Clone)]
 enum Cond {
+    True,
     Lt(i64),
     Gt(i64),
 }
@@ -48,6 +48,7 @@ enum Cond {
 impl Cond {
     fn matches(&self, acc: i64) -> bool {
         match self {
+            Cond::True => true,
             Cond::Lt(n) => acc < *n,
             Cond::Gt(n) => acc > *n,
         }
@@ -75,7 +76,10 @@ fn parse_instructions(input: &mut &str) -> ModalResult<Vec<Instruction>> {
 
 fn parse_instruction(input: &mut &str) -> ModalResult<Instruction> {
     preceded("acc = ", (parse_op, opt(preceded(multispace1, parse_cond))))
-        .map(|(op, cond)| Instruction { op, cond: cond })
+        .map(|(op, cond)| Instruction {
+            op,
+            cond: cond.unwrap_or(Cond::True),
+        })
         .parse_next(input)
 }
 
