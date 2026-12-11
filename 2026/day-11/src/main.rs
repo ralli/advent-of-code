@@ -1,12 +1,36 @@
-use anyhow::anyhow;
+use anyhow::{Context, anyhow};
+use winnow::ascii::multispace0;
+use winnow::combinator::eof;
 use winnow::{
     ascii::{digit1, line_ending, multispace1},
     combinator::{alt, opt, preceded, separated, terminated},
     prelude::*,
 };
 
-fn main() {
-    println!("Hello, world!");
+fn main() -> anyhow::Result<()> {
+    let filename = "day-11.txt";
+    let input = std::fs::read_to_string(filename).context(filename)?;
+    let result = part1(&input)?;
+    println!("{result}");
+    Ok(())
+}
+
+fn part1(input: &str) -> anyhow::Result<i64> {
+    let mut input = input;
+    let instructions = terminated(parse_instructions, (multispace0, eof))
+        .parse_next(&mut input)
+        .map_err(|e| anyhow!("{e}"))?;
+    // println!("{inst:#?}");
+    let mut acc = 2026;
+    for inst in instructions.iter() {
+        if let Some(cond) = inst.cond {
+            if !cond.matches(acc) {
+                continue;
+            }
+        }
+        acc = inst.op.evaluate(acc);
+    }
+    Ok(acc)
 }
 
 #[derive(Debug, Copy, Clone)]
@@ -21,10 +45,28 @@ enum Cond {
     Gt(i64),
 }
 
+impl Cond {
+    fn matches(&self, acc: i64) -> bool {
+        match self {
+            Cond::Lt(n) => acc < *n,
+            Cond::Gt(n) => acc > *n,
+        }
+    }
+}
+
 #[derive(Debug, Copy, Clone)]
 enum Op {
     AccPlus(i64),
     MinusAcc(i64),
+}
+
+impl Op {
+    fn evaluate(&self, acc: i64) -> i64 {
+        match self {
+            Op::AccPlus(n) => acc + *n,
+            Op::MinusAcc(n) => *n - acc,
+        }
+    }
 }
 
 fn parse_instructions(input: &mut &str) -> ModalResult<Vec<Instruction>> {
@@ -47,7 +89,7 @@ fn parse_cond(input: &mut &str) -> ModalResult<Cond> {
 
 fn parse_gt(input: &mut &str) -> ModalResult<Cond> {
     preceded(('>', multispace1), parse_number)
-        .map(Cond::Lt)
+        .map(Cond::Gt)
         .parse_next(input)
 }
 
@@ -98,9 +140,15 @@ acc = 4769 - acc if acc < 2385
 acc = acc + -359"#;
 
     #[test]
+    fn test_part1() {
+        let result = part1(INPUT).unwrap();
+        assert_eq!(result, 3545);
+    }
+
+    #[test]
     fn test_parse_instructions() {
         let mut input = INPUT;
         let inst = parse_instructions(&mut input);
-        println!("{inst:?}");
+        println!("{inst:#?}");
     }
 }
