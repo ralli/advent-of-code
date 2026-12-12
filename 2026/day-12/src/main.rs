@@ -27,18 +27,13 @@ fn part1(input: &str) -> anyhow::Result<i64> {
         .map(|room| (room.id, mundane_distances(room, &room_list)))
         .collect();
 
-    for _ in 0..8 {
-        room_distances = room_list
+    room_distances = (0..8).fold(room_distances, |rd, _| {
+        room_list
             .rooms
             .values()
-            .map(|room| {
-                (
-                    room.id,
-                    recursive_distances(room, &room_list, &room_distances),
-                )
-            })
-            .collect();
-    }
+            .map(|room| (room.id, recursive_distances(room, &room_list, &rd)))
+            .collect()
+    });
 
     let final_results = recursive_distances(
         room_list.rooms.get(&'T').unwrap(),
@@ -101,10 +96,10 @@ fn recursive_distances(
         .collect();
     let mut results: BTreeMap<(Direction, Direction), i64> = BTreeMap::new();
 
-    for sp in endpoints.iter().copied() {
+    for starting_point in endpoints.iter().copied() {
         let mut visited: BTreeSet<(i64, i64, Direction)> = BTreeSet::new();
-        let mut q = BinaryHeap::from([(Reverse(0), sp)]);
-        let start_direction = sp.2;
+        let mut q = BinaryHeap::from([(Reverse(0), starting_point)]);
+        let start_direction = starting_point.2;
         while let Some((Reverse(distance), current)) = q.pop() {
             if !visited.insert(current) {
                 continue;
@@ -126,22 +121,21 @@ fn recursive_distances(
                     if start_direction == next_direction {
                         continue;
                     }
-                    let new_value = distance + new_distance;
+                    let next_distance = distance + new_distance;
                     let e = results
                         .entry((start_direction, next_direction))
-                        .or_insert(new_value);
-                    if new_value < *e {
-                        *e = new_value;
+                        .or_insert(next_distance);
+                    if next_distance < *e {
+                        *e = next_distance;
                     }
                 }
-                let opposite_dir = next_direction.opposite();
                 let (dx, dy) = next_direction.delta();
                 let (nx, ny) = (x + dx, y + dy);
                 if nx < 0 || nx >= room_list.width || ny < 0 || ny >= room_list.height {
                     continue;
                 }
-                let new_node = (Reverse(distance + new_distance + 1), (nx, ny, opposite_dir));
-                q.push(new_node);
+                let opposite_dir = next_direction.opposite();
+                q.push((Reverse(distance + new_distance + 1), (nx, ny, opposite_dir)));
             }
         }
     }
