@@ -21,29 +21,29 @@ fn part1(input: &str) -> anyhow::Result<i64> {
         .parse_next(&mut input)
         .map_err(|e| anyhow::anyhow!("{e}"))?;
 
-    let mut current_bfs_results: BTreeMap<char, BTreeMap<(Direction, Direction), i64>> = room_list
+    let mut room_distances: BTreeMap<char, BTreeMap<(Direction, Direction), i64>> = room_list
         .rooms
         .values()
         .map(|room| (room.id, mundane_distances(room, &room_list)))
         .collect();
 
     for _ in 0..8 {
-        current_bfs_results = room_list
+        room_distances = room_list
             .rooms
             .values()
             .map(|room| {
                 (
                     room.id,
-                    recursive_bfs(room, &room_list, &current_bfs_results),
+                    recursive_distances(room, &room_list, &room_distances),
                 )
             })
             .collect();
     }
 
-    let final_results = recursive_bfs(
+    let final_results = recursive_distances(
         room_list.rooms.get(&'T').unwrap(),
         &room_list,
-        &current_bfs_results,
+        &room_distances,
     );
 
     final_results
@@ -89,10 +89,10 @@ fn mundane_distances(room: &Room, room_list: &RoomList) -> BTreeMap<(Direction, 
     results
 }
 
-fn recursive_bfs(
+fn recursive_distances(
     room: &Room,
     room_list: &RoomList,
-    current_bfs_results: &BTreeMap<char, BTreeMap<(Direction, Direction), i64>>,
+    room_distances: &BTreeMap<char, BTreeMap<(Direction, Direction), i64>>,
 ) -> BTreeMap<(Direction, Direction), i64> {
     let endpoints: Vec<(i64, i64, Direction)> = room_list
         .endpoints()
@@ -111,14 +111,15 @@ fn recursive_bfs(
             }
             let (x, y, direction) = current;
             let subroom_id = room.recursive[y as usize][x as usize];
-            let Some(subroom_results) = current_bfs_results.get(&subroom_id) else {
+            let Some(subroom_results) = room_distances.get(&subroom_id) else {
                 continue;
             };
             for next_direction in DIRECTIONS.iter().copied() {
                 if next_direction == direction {
                     continue;
                 }
-                let Some(new_distance) = subroom_results.get(&(direction, next_direction)).copied() else {
+                let Some(new_distance) = subroom_results.get(&(direction, next_direction)).copied()
+                else {
                     continue;
                 };
                 if endpoints.contains(&(x, y, next_direction)) && distance > 0 {
